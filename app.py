@@ -216,6 +216,8 @@ def get_embedding_model():
         except Exception:
             pass
     return st.session_state.embedding_model
+    if "uploader_key" not in st.session_state:
+    st.session_state.uploader_key = 0
 
 def semantic_similarity(jd_text: str, cv_text: str) -> Tuple[float, str]:
     model = get_embedding_model()
@@ -286,6 +288,7 @@ with tab_setup:
         "Upload Candidate CVs (PDF or TXT)",
         type=["pdf", "txt"],
         accept_multiple_files=True,
+        key=f"cv_uploader_{st.session_state.uploader_key}",
         help="Upload one or more resumes to compare against the job description.",
     )
 
@@ -299,6 +302,20 @@ with tab_setup:
                 uploaded_candidates.append(prepare_candidate(file.name, text, warning))
         st.session_state.candidates = uploaded_candidates
         st.success(f"📄 {len(uploaded_candidates)} CV(s) loaded and ready to screen.")
+
+    if st.session_state.candidates:
+        col1, col2 = st.columns([3, 1])
+        with col1:
+            st.info(f"✅ **{len(st.session_state.candidates)} CV(s) currently loaded:**")
+        with col2:
+            if st.button("🗑️ Clear CVs", use_container_width=True):
+                st.session_state.candidates = []
+                st.session_state.results = []
+                st.session_state.uploader_key += 1
+                st.rerun()
+
+        for c in st.session_state.candidates:
+            st.write(f"- **{c['name']}** ({len(c['skills'])} skills detected)")
 
     if st.button("🚀 Run Resume Matching", type="primary", use_container_width=True):
         if not st.session_state.jd_text.strip() and not st.session_state.candidates:
@@ -330,7 +347,7 @@ with tab_setup:
             r["rank"] = i
 
         st.session_state.results = rows
-        st.success("✅ Done! Open recruiter or student dashboard.")
+        st.success("✅ Done! Open Tab 2 or Tab 3.")
 
 
 with tab_dashboard:
