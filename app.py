@@ -358,7 +358,7 @@ with tab_setup:
             r["rank"] = i
 
         st.session_state.results = rows
-        st.success("✅ Done! Open Tab 2 or Tab 3.")
+        st.success("✅ Done! Open recruiter  or student dashboard.")
 
 
 with tab_dashboard:
