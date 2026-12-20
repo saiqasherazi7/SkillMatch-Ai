@@ -42,24 +42,23 @@ CUSTOM_CSS = """
     color: #CBD5E1;
 }
 .workflow-card {
-    background-color: var(--secondary-background-color);
-    border: 1px solid rgba(128, 128, 128, 0.25);
+    background-color: #FFFFFF;
+    border: 1px solid #E2E8F0;
     border-top: 4px solid #0D9488;
     border-radius: 12px;
     padding: 1rem 1.2rem;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.03);
     height: 100%;
 }
 .workflow-card h4 {
     margin: 0 0 0.3rem 0;
-    color: var(--text-color);
+    color: #0F172A;
     font-size: 1.02rem;
     font-weight: 700;
 }
 .workflow-card p {
     margin: 0;
-    color: var(--text-color);
-    opacity: 0.85;
+    color: #475569;
     font-size: 0.88rem;
 }
 .skill-pill-match {
@@ -85,15 +84,11 @@ CUSTOM_CSS = """
     margin: 3px 5px 3px 0;
 }
 div[data-testid="stMetric"] {
-    background-color: var(--secondary-background-color);
-    border: 1px solid rgba(128, 128, 128, 0.25);
+    background-color: #FFFFFF;
+    border: 1px solid #E2E8F0;
     padding: 14px 18px;
     border-radius: 12px;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
-}
-div[data-testid="stMetricLabel"],
-div[data-testid="stMetricValue"] {
-    color: var(--text-color);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.03);
 }
 </style>
 """
@@ -254,3 +249,214 @@ def score_candidate(jd_text: str, cv_text: str, jd_skills: List[str], cv_skills:
         "missing": missing,
         "method": method,
     }
+
+# ----------------------------- Dashboard Tab --------------------------------
+
+
+def deterministic_explanation(result):
+    m = ", ".join(result["matched"][:8]) or "none"
+    ms = ", ".join(result["missing"][:8]) or "none"
+    return f"Score: {result['score']}/100 ({result['semantic']:.1f}% semantic, {result['overlap']:.1f}% skill overlap). Matched: {m}. Missing: {ms}."
+
+def prepare_candidate(name, text, warning=None):
+    d = extract_candidate_details(text, name)
+    return {"filename": name, "name": d["name"], "email": d["email"], "phone": d["phone"], "links": d["links"], "text": text, "skills": find_skills(text), "warning": warning}
+
+for k, v in {"jd_text": "", "candidates": [], "jd_skills": [], "results": None}.items():
+    if k not in st.session_state:
+        st.session_state[k] = v
+
+with st.sidebar:
+    st.title("🎯 SkillMatch AI")
+    if st.button("🚀 Load Sample Data (Demo)", type="primary", use_container_width=True):
+        st.session_state.jd_text = SAMPLE_JD
+        st.session_state.jd_skills = find_skills(SAMPLE_JD)
+        st.session_state.candidates = [prepare_candidate(k, v) for k, v in SAMPLE_CVS.items()]
+        st.session_state.results = None
+        st.rerun()
+    groq_key = st.text_input("Groq API Key (optional)", type="password")
+
+st.markdown('<div class="hero-banner"><h1>🎯 SkillMatch AI</h1><p>Intelligent Resume Screener & Career Match Assistant</p></div>', unsafe_allow_html=True)
+tab_setup, tab_dashboard, tab_student = st.tabs(["📄 1. Setup & Upload", "📊 2. Recruiter Dashboard", "🎓 3. Student Simulator"])
+
+with tab_setup:
+    st.text_area("Job Description", key="jd_text", height=150)
+    if st.button("🚀 Run Resume Matching", type="primary", use_container_width=True):
+        if not st.session_state.candidates:
+            st.session_state.jd_text = SAMPLE_JD
+            st.session_state.jd_skills = find_skills(SAMPLE_JD)
+            st.session_state.candidates = [prepare_candidate(k, v) for k, v in SAMPLE_CVS.items()]
+        rows = []
+        for idx, c in enumerate(st.session_state.candidates, 1):
+            sc = score_candidate(st.session_state.jd_text, c["text"], st.session_state.jd_skills, c["skills"])
+            sc["explanation"] = deterministic_explanation(sc)
+            sc["ai_used"] = False
+            rows.append({**c, **sc})
+        rows.sort(key=lambda x: x["score"], reverse=True)
+        for i, r in enumerate(rows, 1): r["rank"] = i
+        st.session_state.results = rows
+        st.success("✅ Done! Open Tab 2 or Tab 3.")
+
+
+with tab_dashboard:
+    results = st.session_state.results
+    if not results:
+        st.info("👈 Click **Load Sample Data** in the sidebar, then click **Run Resume Matching** in Tab 1.")
+    else:
+        scores = [r["score"] for r in results]
+        m1, m2, m3 = st.columns(3)
+        m1.metric("CVs Screened", len(results))
+        m2.metric("Average Match Score", f"{np.mean(scores):.1f} / 100")
+        m3.metric("Top Candidate Score", f"{max(scores)} / 100")
+
+        st.write("")
+        chart_col, table_col = st.columns([1.1, 1.3], gap="large")
+
+        with chart_col:
+            with st.container(border=True):
+                st.subheader("📊 Score Comparison")
+                chart_df = pd.DataFrame({"Candidate": [r["name"] for r in results], "Match Score": scores})
+                fig = px.bar(
+                    chart_df,
+                    x="Candidate",
+                    y="Match Score",
+                    color="Match Score",
+                    color_continuous_scale=["#F59E0B", "#0D9488", "#0F766E"],
+                    range_y=[0, 110],
+                    text="Match Score",
+                )
+                fig.update_traces(textposition="outside")
+                fig.update_layout(
+                    showlegend=False,
+                    coloraxis_showscale=False,
+                    xaxis_title="",
+                    yaxis_title="Score (0–100)",
+                    margin=dict(t=15, b=15, l=10, r=10),
+                    height=330,
+                    plot_bgcolor="rgba(0,0,0,0)",
+                )
+                st.plotly_chart(fig, use_container_width=True)
+
+        with table_col:
+            with st.container(border=True):
+                st.subheader("🏆 Ranked Leaderboard")
+                table_rows = [
+                    {
+                        "Rank": r["rank"],
+                        "Candidate": r["name"],
+                        "Match Score": r["score"],
+                        "Matched Skills": ", ".join(r["matched"]) or "—",
+                        "Key Missing Skills": ", ".join(r["missing"][:5]) or "—",
+                    }
+                    for r in results
+                ]
+                st.dataframe(
+                    pd.DataFrame(table_rows),
+                    use_container_width=True,
+                    hide_index=True,
+                    height=330,
+                    column_config={
+                        "Match Score": st.column_config.ProgressColumn(
+                            "Match Score",
+                            format="%d / 100",
+                            min_value=0,
+                            max_value=100,
+                        )
+                    },
+                )
+
+        st.subheader("🧠 Candidate Screening Details")
+        for r in results:
+            badge = "🟢 Strong Fit" if r["score"] >= 75 else ("🟡 Moderate Fit" if r["score"] >= 50 else "🔴 Low Fit")
+            with st.expander(f"#{r['rank']} — {r['name']}  |  {r['score']}/100  ({badge})", expanded=(r["rank"] == 1)):
+                left_d, right_d = st.columns([2.2, 1], gap="medium")
+                with left_d:
+                    st.markdown("**AI Screening Explanation:**" if r["ai_used"] else "**Screening Explanation:**")
+                    st.write(r["explanation"])
+                    st.markdown("**✅ Matched Skills:**", unsafe_allow_html=True)
+                    st.markdown(render_skill_pills(r["matched"], "match"), unsafe_allow_html=True)
+                    st.markdown("**❌ Missing Skills:**", unsafe_allow_html=True)
+                    st.markdown(render_skill_pills(r["missing"], "miss"), unsafe_allow_html=True)
+                    st.write("")
+                    st.caption(f"📧 {r['email']}  ·  📞 {r['phone']}  ·  🔗 {r['links']}")
+
+                with right_d:
+                    st.metric("Semantic Similarity", f"{r['semantic']:.1f}%")
+                    st.metric("Skill Overlap", f"{r['overlap']:.1f}%")
+                    st.caption(f"Engine: `{r['method']}`")
+
+        export_rows = [
+            {
+                "Rank": r["rank"],
+                "Candidate Name": r["name"],
+                "Email": r["email"],
+                "Actual Match Score": r["score"],
+                "Semantic Similarity Score": r["semantic"],
+                "Skill Overlap Score": r["overlap"],
+                "Matched Skills": ", ".join(r["matched"]),
+                "Missing Skills": ", ".join(r["missing"]),
+                "Screening Verdict": r["explanation"],
+            }
+            for r in results
+        ]
+        csv_data = pd.DataFrame(export_rows).to_csv(index=False).encode("utf-8-sig")
+        st.download_button(
+            "⬇️ Download Shortlist (CSV)",
+            data=csv_data,
+            file_name="skillmatch_shortlist.csv",
+            mime="text/csv",
+            type="primary",
+        )
+
+# ------------------------------ Student Tab ---------------------------------
+with tab_student:
+    results = st.session_state.results
+    if not results:
+        st.info("👈 Run a resume match first in **1. Job & CV Upload** to explore candidate feedback and the simulator.")
+    else:
+        names = [f"{r['name']} — {r['score']}/100" for r in results]
+        selected_label = st.selectbox("👤 Select a candidate CV to inspect", names)
+        selected = results[names.index(selected_label)]
+
+        s_left, s_right = st.columns(2, gap="large")
+
+        with s_left:
+            with st.container(border=True):
+                st.subheader("📋 Current CV Evaluation")
+                st.metric("Actual CV Match Score", f"{selected['score']} / 100")
+                st.markdown("**✅ Matched Skills:**", unsafe_allow_html=True)
+                st.markdown(render_skill_pills(selected["matched"], "match"), unsafe_allow_html=True)
+                st.write("")
+                st.markdown("**❌ Missing Skills:**", unsafe_allow_html=True)
+                st.markdown(render_skill_pills(selected["missing"], "miss"), unsafe_allow_html=True)
+                st.divider()
+                st.markdown("**💡 Feedback & Explanation**")
+                st.info(selected["explanation"])
+
+        with s_right:
+            with st.container(border=True):
+                st.subheader("🧪 What-If Skill-Gap Simulator")
+                st.warning("SIMULATED — NOT THE CANDIDATE'S ACTUAL CV SCORE.")
+
+                if selected["missing"]:
+                    picked = st.multiselect(
+                        "Choose skills to hypothetically add:",
+                        options=selected["missing"],
+                        default=[],
+                    )
+                    simulated_overlap = (
+                        (len(selected["matched"]) + len(picked)) / max(1, len(st.session_state.jd_skills))
+                    ) * 100
+                    simulated_score = round(
+                        SKILL_WEIGHTS["semantic"] * selected["semantic"]
+                        + SKILL_WEIGHTS["skills"] * simulated_overlap
+                    )
+                    delta = simulated_score - selected["score"]
+
+                    x, y, z = st.columns(3)
+                    x.metric("Actual Score", f"{selected['score']}/100")
+                    y.metric("Simulated Score", f"{simulated_score}/100")
+                    z.metric("Improvement", f"{delta:+d} pts")
+                    st.progress(min(100, simulated_score) / 100)
+                else:
+                    st.success("🎉 No missing skills identified!")
