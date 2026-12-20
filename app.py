@@ -89,6 +89,16 @@ div[data-testid="stMetric"] {
     padding: 14px 18px;
     border-radius: 12px;
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.03);
+    color: #0F172A;
+}
+
+div[data-testid="stMetric"] label,
+div[data-testid="stMetric"] [data-testid="stMetricLabel"] {
+    color: #475569 !important;
+}
+
+div[data-testid="stMetric"] [data-testid="stMetricValue"] {
+    color: #0F172A !important;
 }
 </style>
 """
