@@ -216,7 +216,8 @@ def get_embedding_model():
         except Exception:
             pass
     return st.session_state.embedding_model
-    if "uploader_key" not in st.session_state:
+
+if "uploader_key" not in st.session_state:
     st.session_state.uploader_key = 0
 
 def semantic_similarity(jd_text: str, cv_text: str) -> Tuple[float, str]:
