@@ -281,21 +281,56 @@ tab_setup, tab_dashboard, tab_student = st.tabs(["📄 1. Setup & Upload", "📊
 
 with tab_setup:
     st.text_area("Job Description", key="jd_text", height=150)
+
+    uploaded_files = st.file_uploader(
+        "Upload Candidate CVs (PDF or TXT)",
+        type=["pdf", "txt"],
+        accept_multiple_files=True,
+        help="Upload one or more resumes to compare against the job description.",
+    )
+
+    if uploaded_files:
+        uploaded_candidates = []
+        for file in uploaded_files:
+            text, warning = extract_txt_or_pdf(file)
+            if warning:
+                st.warning(f"⚠️ **{file.name}**: {warning}")
+            if text.strip():
+                uploaded_candidates.append(prepare_candidate(file.name, text, warning))
+        st.session_state.candidates = uploaded_candidates
+        st.success(f"📄 {len(uploaded_candidates)} CV(s) loaded and ready to screen.")
+
     if st.button("🚀 Run Resume Matching", type="primary", use_container_width=True):
-        if not st.session_state.candidates:
+        if not st.session_state.jd_text.strip() and not st.session_state.candidates:
             st.session_state.jd_text = SAMPLE_JD
-            st.session_state.jd_skills = find_skills(SAMPLE_JD)
             st.session_state.candidates = [prepare_candidate(k, v) for k, v in SAMPLE_CVS.items()]
+        elif not st.session_state.jd_text.strip():
+            st.error("Please enter a Job Description before running matching.")
+            st.stop()
+        elif not st.session_state.candidates:
+            st.error("Please upload at least one CV or click **Load Sample Data** in the sidebar.")
+            st.stop()
+
+        st.session_state.jd_skills = find_skills(st.session_state.jd_text)
+
         rows = []
         for idx, c in enumerate(st.session_state.candidates, 1):
-            sc = score_candidate(st.session_state.jd_text, c["text"], st.session_state.jd_skills, c["skills"])
+            sc = score_candidate(
+                st.session_state.jd_text,
+                c["text"],
+                st.session_state.jd_skills,
+                c["skills"],
+            )
             sc["explanation"] = deterministic_explanation(sc)
             sc["ai_used"] = False
             rows.append({**c, **sc})
+
         rows.sort(key=lambda x: x["score"], reverse=True)
-        for i, r in enumerate(rows, 1): r["rank"] = i
+        for i, r in enumerate(rows, 1):
+            r["rank"] = i
+
         st.session_state.results = rows
-        st.success("✅ Done! Open Tab 2 or Tab 3.")
+        st.success("✅ Done! Open recruiter or student dashboard.")
 
 
 with tab_dashboard:
