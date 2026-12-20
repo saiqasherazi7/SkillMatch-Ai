@@ -243,4 +243,14 @@ def score_candidate(jd_text: str, cv_text: str, jd_skills: List[str], cv_skills:
     jd_set = {s.lower() for s in jd_skills}
     cv_set = {s.lower() for s in cv_skills}
     matched = sorted(jd_set & cv_set)
-    missing = sorted(jd_set - cv
+    missing = sorted(jd_set - cv_set)
+    overlap = (len(matched) / len(jd_set) * 100) if jd_set else 0.0
+    total = round(SKILL_WEIGHTS["semantic"] * semantic + SKILL_WEIGHTS["skills"] * overlap)
+    return {
+        "semantic": round(semantic, 1),
+        "overlap": round(overlap, 1),
+        "score": int(total),
+        "matched": matched,
+        "missing": missing,
+        "method": method,
+    }
